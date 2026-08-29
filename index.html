@@ -773,7 +773,7 @@ const PRODUCERS = {
   mantequilla: { name:'Daniel · Productor de Leche',   email:'tratrexm@gmail.com',   color:'#2FAE60' },
   postre:      { name:'Rouss · Quesos',          email:'danyalanoca191@gmail.com',     color:'#DD8B12' },
   bebida:      { name:'Matías · Yogures',            email:'manblack2008t@gmail.com', color:'#B23B3B' },
-  combo:       { name:'Nexora Selecto',              email:'combos@nexora.pe',     color:'#20301F' }
+  combo:       { name:'Nexora Selecto',              email:'danyalanoca191@gmail.com',     color:'#20301F' }
 };
 
 const CATS = {
@@ -1185,16 +1185,65 @@ document.getElementById('payCvv').addEventListener('input', (e)=>{
   e.target.value = e.target.value.replace(/\D/g,'').slice(0,3);
 });
 
-document.getElementById('payForm').addEventListener('submit', (e)=>{
+document.getElementById('payForm').addEventListener('submit', async (e)=>{
   e.preventDefault();
   const {entries, total, redeemed} = computeTotals();
   if(entries.length === 0) return;
 
   const earned = Math.floor(total);
   state.points = state.points - redeemed + earned;
+  const location = LOCATION_LABELS[state.location];
+  const customerName = state.user ? state.user.name : 'Cliente';
+  const customerEmail = state.user ? state.user.email : '(sin correo)';
+
+  // Agrupar productos por productor
+  const ordersByProducer = {};
+
+  entries.forEach(({product, qty}) => {
+    const producer = PRODUCERS[product.cat];
+    if(!producer) return;
+
+    if(!ordersByProducer[producer.email]){
+      ordersByProducer[producer.email] = {
+        name: producer.name,
+        email: producer.email,
+        items: []
+      };
+    }
+    ordersByProducer[producer.email].items.push({
+      name: product.name,
+      qty,
+      price: product.price
+    });
+  });
+
+  // Enviar correo a cada productor
+  const sendPromises = Object.values(ordersByProducer).map(producer => {
+    const details = producer.items
+      .map(i => `• ${i.qty}x ${i.name} (S/ ${i.price.toFixed(2)} c/u)`)
+      .join('\n');
+
+    return emailjs.send("service_1bqa9et", "template_9tyikxd", {
+      to_email: producer.email,
+      to_name: producer.name,
+      customer_name: customerName,
+      customer_email: customerEmail,
+      order_details: details,
+      total: total.toFixed(2),
+      location: location
+    });
+  });
+
+  try {
+    await Promise.all(sendPromises);
+    console.log("Correos enviados correctamente");
+  } catch (err) {
+    console.error("Error al enviar correos:", err);
+  }
+
+  // Resto del código original
   state.cart = {};
   state.redeemed = 0;
-  const location = LOCATION_LABELS[state.location];
 
   e.target.reset();
   document.getElementById('payModalOverlay').classList.remove('open');
@@ -1326,6 +1375,10 @@ renderGrid();
 renderCart();
 updateNavCount();
 updatePointsDisplay();
+</script>
+  <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+<script>
+  emailjs.init("pE9HgCPwX8w2oKt7z");
 </script>
 </body>
 </html>
